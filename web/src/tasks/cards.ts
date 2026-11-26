@@ -6,6 +6,8 @@ import { dismissTask, runningCount, tasks, type Task, type TaskKind, type TaskSt
 export interface TaskCard {
   id: string
   kind: TaskKind
+  /** Message group of the title, usually the kind. */
+  titleKey: string
   state: TaskState
   interrupted: boolean
   /** File or folder name, or an item count for batches. */
@@ -24,6 +26,7 @@ export interface TaskCard {
   startedAt: number
   endedAt: number
   error: string
+  note?: string
   /** Fraction between 0 and 1, or -1 when the progress is unknown. */
   fraction: number
   /** True when nothing is left to send and the storage is still writing; `fraction` is then the storage's progress. */
@@ -66,6 +69,7 @@ function buildCard(list: Task[]): TaskCard {
   return {
     id: first.batch !== undefined && upload ? `batch${first.batch}` : first.id,
     kind: first.kind,
+    titleKey: first.titleKey ?? first.kind,
     state,
     interrupted: list.every((task) => task.interrupted),
     what: list.length === 1 ? first.title : t("tasks.items", { count: list.length }),
@@ -80,6 +84,7 @@ function buildCard(list: Task[]): TaskCard {
     startedAt: Math.min(...list.map((task) => task.startedAt || Number.MAX_SAFE_INTEGER)) % Number.MAX_SAFE_INTEGER,
     endedAt: list.some((task) => isPending(task.state)) ? 0 : Math.max(...list.map((task) => task.endedAt)),
     error: failedTasks[0]?.error ?? "",
+    note: list.length === 1 ? first.note : undefined,
     fraction,
     storing,
     cancel: cancels.length ? () => cancels.forEach((task) => task.cancel?.()) : undefined,
@@ -115,17 +120,27 @@ export const overall = computed(() => {
 export const hasFailed = computed(() => cards.value.some((card) => card.state === "failed"))
 
 const SAMPLE_WINDOW = 5
+// Seconds of throughput behind the remaining-time estimate, so bursts and stalls do not swing it
+const ESTIMATE_WINDOW = 30
 const HISTORY_LENGTH = 60
 
 interface Metrics {
-  /** Bytes per second averaged over the last few samples. */
+  /** Bytes per second over the last few seconds. */
   speed: number
+  /** Bytes per second over the last ESTIMATE_WINDOW seconds; drives the remaining time. */
+  average: number
   history: number[]
 }
 
 export const clock = ref(Date.now())
 export const metrics = reactive<Record<string, Metrics>>({})
 const samples = new Map<string, { at: number; loaded: number }[]>()
+
+function rate(list: { at: number; loaded: number }[], from: number, now: number, loaded: number): number {
+  const head = list[Math.max(0, from)]
+  const span = (now - head.at) / 1000
+  return span > 0 ? Math.max(0, (loaded - head.loaded) / span) : 0
+}
 
 function sample(): void {
   const now = Date.now()
@@ -136,13 +151,12 @@ function sample(): void {
     live.add(card.id)
     const list = samples.get(card.id) ?? []
     list.push({ at: now, loaded: card.loaded })
-    if (list.length > SAMPLE_WINDOW) list.shift()
+    if (list.length > ESTIMATE_WINDOW + 1) list.shift()
     samples.set(card.id, list)
-    const head = list[0]
-    const span = (now - head.at) / 1000
-    const speed = span > 0 ? Math.max(0, (card.loaded - head.loaded) / span) : 0
-    const entry = (metrics[card.id] ??= { speed: 0, history: [] })
+    const speed = rate(list, list.length - SAMPLE_WINDOW, now, card.loaded)
+    const entry = (metrics[card.id] ??= { speed: 0, average: 0, history: [] })
     entry.speed = speed
+    entry.average = rate(list, 0, now, card.loaded)
     entry.history = [...entry.history, speed].slice(-HISTORY_LENGTH)
   }
   for (const id of [...samples.keys()]) {

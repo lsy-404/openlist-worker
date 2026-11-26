@@ -1,4 +1,4 @@
-import { Hono } from "hono"
+import { Hono, type ExecutionContext } from "hono"
 import { setupRouter } from "./server/router"
 import { ssoOnlyGuard } from "./server/sso_only"
 import { rawRouter } from "./server/raw"
@@ -9,6 +9,7 @@ import {
   cdnAssetRedirect,
 } from "./server/assets"
 import { webdavRouter } from "./server/webdav"
+import { createPackageHandler } from "./server/package"
 import { s3Router } from "./server/s3"
 import { setEnvCtx } from "./internal/model/db"
 import { embyRouter, subsonicRouter } from "./server/emby"
@@ -165,6 +166,20 @@ for (const path of KV_PROXY_PATHS) {
     ),
   )
 }
+
+// 服务器打包需要在进程内重放 /api/fs/list 与 /d 请求，所以挂在顶层 app 上
+app.post(
+  "/api/fs/package",
+  createPackageHandler((req, c) => {
+    let ctx: ExecutionContext | undefined
+    try {
+      ctx = c.executionCtx
+    } catch {
+      // Node 运行时没有 ExecutionContext
+    }
+    return Promise.resolve(app.fetch(req, c.env, ctx))
+  }),
+)
 
 // 挂载 API 到 /api
 const api = new Hono()

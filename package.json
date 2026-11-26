@@ -131,6 +131,7 @@
     "bcryptjs": "^2.4.3",
     "bencode": "^4.0.0",
     "chardet": "^2.2.0",
+    "client-zip": "^2.5.1",
     "clsx": "^2.1.1",
     "copy-to-clipboard": "^3.3.3",
     "croner": "11.0.0",

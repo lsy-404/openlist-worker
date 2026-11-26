@@ -29,6 +29,15 @@ export function passwordFor(path: string): string {
   }
 }
 
+/** Saved passwords that can apply to `path` or anything below it. */
+export function passwordsAround(path: string): Record<string, string> {
+  const root = normalizePath(path)
+  const below = root === "/" ? "/" : `${root}/`
+  return Object.fromEntries(
+    Object.entries(read()).filter(([key]) => key === root || key.startsWith(below) || root.startsWith(key === "/" ? "/" : `${key}/`)),
+  )
+}
+
 export function rememberPassword(path: string, password: string): void {
   write({ ...read(), [normalizePath(path)]: password })
 }

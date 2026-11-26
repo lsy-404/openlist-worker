@@ -30,7 +30,7 @@ const KIND_ICON: Record<TaskKind, string> = {
 
 const pending = computed(() => isCardPending(props.card))
 const phase = computed(() => (props.card.state === "queued" ? "queued" : pending.value ? "running" : props.card.state === "succeeded" ? "done" : props.card.state))
-const title = computed(() => t(`tasks.card.${props.card.kind}.${phase.value}`, { what: props.card.what, dest: props.card.dest }))
+const title = computed(() => t(`tasks.card.${props.card.titleKey}.${phase.value}`, { what: props.card.what, dest: props.card.dest }))
 const glyph = computed(() => (props.card.state === "succeeded" ? icons.checkmark : props.card.state === "failed" ? taskIcons.errorCircle : KIND_ICON[props.card.kind]))
 const stateKey = computed(() => (props.card.interrupted ? "interrupted" : props.card.state))
 const percent = computed(() => Math.round(props.card.fraction * 100))
@@ -38,8 +38,8 @@ const metric = computed(() => metrics[props.card.id])
 const speed = computed(() => (metric.value && metric.value.speed > 0 ? `${formatSize(metric.value.speed)}/s` : ""))
 const remaining = computed(() => {
   const { card } = props
-  if (!metric.value || metric.value.speed <= 0 || card.size <= 0) return ""
-  return formatDuration(((card.size - card.loaded) / metric.value.speed) * 1000)
+  if (!metric.value || metric.value.average <= 0 || card.size <= 0) return ""
+  return formatDuration(((card.size - card.loaded) / metric.value.average) * 1000)
 })
 const clockFormat = computed(() => new Intl.DateTimeFormat(locale.value, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }))
 const elapsed = computed(() => {
@@ -65,6 +65,7 @@ const summary = computed(() => {
   }
   if (card.state === "failed") return total > 1 ? t("tasks.card.failedCount", { failed: card.failed, total }) : card.error || t("tasks.state.failed")
   if (card.state === "cancelled") return t("tasks.state.cancelled")
+  if (card.note) return card.note
   return [card.size > 0 ? formatSize(card.size) : "", elapsed.value ? t("tasks.detail.took", { duration: elapsed.value }) : ""].filter(Boolean).join(" · ")
 })
 
@@ -134,8 +135,8 @@ function open() {
           v-if="card.state !== 'queued'"
           tone="subtle"
           icon-only
-          :aria-label="t('tasks.actions.openItem', { name: card.what })"
-          :title="t('tasks.actions.open')"
+          :aria-label="t(card.kind === 'package' ? 'tasks.actions.openSourceItem' : 'tasks.actions.openItem', { name: card.what })"
+          :title="t(card.kind === 'package' ? 'tasks.actions.openSource' : 'tasks.actions.open')"
           @click="open"
         >
           <FluentSvgIcon :svg="taskIcons.openFolder" :size="18" />

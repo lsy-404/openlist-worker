@@ -36,7 +36,20 @@ export default {
     defaultName: "下载",
     listFailed: "无法列出 {path}：{reason}",
     fetchFailed: "无法下载 {path}：{reason}",
-    tooLarge: "此浏览器无法保存超过 1 GB 的压缩包，请改用基于 Chromium 的浏览器。",
+    tooLarge: "此浏览器无法保存超过 1 GB 的压缩包，请改用服务器打包。",
+    serverFailed: "服务器打包失败：{reason}",
+    dialog: {
+      title: "打包下载",
+      confirm: "开始打包",
+      server: {
+        label: "服务器打包",
+        detail: "由服务器生成压缩包，作为普通下载出现在浏览器的下载列表中，进度和文件都在那里查看。",
+      },
+      browser: {
+        label: "浏览器打包",
+        detail: "由本页面逐个下载文件并在本机合成，可选择保存位置。进度显示在状态中心，关闭页面会中断。",
+      },
+    },
   },
   notices: {
     linkCopied: "链接已复制",

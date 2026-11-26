@@ -60,6 +60,34 @@ export function apiError(code: number, message: string): ApiError {
   return new ApiError(classify(code, message), message, code)
 }
 
+// Read-only endpoints that are safe to send again after a lost response
+const READ_ONLY = new Set(["/api/fs/list", "/api/fs/get", "/api/fs/dirs", "/api/fs/search", "/api/fs/archive/meta", "/api/share/list"])
+// The backend answers this when the platform lost the request body before any handler ran
+const BODY_UNAVAILABLE = "request body unavailable, please retry"
+const MAX_ATTEMPTS = 3
+
+/** Backoff before attempt `attempt` (1-based retry count), honouring a server Retry-After of up to 10 s. */
+export function retryDelay(attempt: number, retryAfter?: string | null): number {
+  const seconds = Number(retryAfter)
+  if (retryAfter && Number.isFinite(seconds)) return Math.min(10_000, Math.max(0, seconds * 1000))
+  return Math.min(8_000, 500 * 3 ** (attempt - 1)) * (0.75 + Math.random() * 0.5)
+}
+
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop)
+      resolve()
+    }, ms)
+    const stop = () => {
+      clearTimeout(timer)
+      reject(signal!.reason)
+    }
+    signal?.addEventListener("abort", stop, { once: true })
+  })
+}
+
 export async function request<T>(
   method: "GET" | "POST",
   url: string,
@@ -67,37 +95,51 @@ export async function request<T>(
   signal?: AbortSignal,
   timeoutMs = 20_000,
 ): Promise<T> {
-  const headers: Record<string, string> = {}
-  const token = getToken()
-  if (token) headers.Authorization = token
-  if (body !== undefined) headers["Content-Type"] = "application/json"
+  const idempotent = method === "GET" || READ_ONLY.has(url.split("?")[0])
+  for (let attempt = 1; ; attempt++) {
+    const last = attempt >= MAX_ATTEMPTS
+    const headers: Record<string, string> = {}
+    const token = getToken()
+    if (token) headers.Authorization = token
+    if (body !== undefined) headers["Content-Type"] = "application/json"
 
-  let res: Response
-  try {
-    res = await fetch(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
-    })
-  } catch (err) {
-    if (signal?.aborted) throw err
-    throw new ApiError("network", t("errors.network"), 0)
-  }
+    let res: Response
+    try {
+      res = await fetch(url, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
+      })
+    } catch (err) {
+      if (signal?.aborted) throw err
+      if (idempotent && !last) {
+        await sleep(retryDelay(attempt), signal)
+        continue
+      }
+      throw new ApiError("network", t("errors.network"), 0)
+    }
 
-  let envelope: ApiEnvelope<T> | null = null
-  try {
-    envelope = (await res.json()) as ApiEnvelope<T>
-  } catch {
-    /* non-JSON response */
+    let envelope: ApiEnvelope<T> | null = null
+    try {
+      envelope = (await res.json()) as ApiEnvelope<T>
+    } catch {
+      /* non-JSON response */
+    }
+    const code = envelope?.code ?? res.status
+    const transient = !envelope ? res.status >= 500 : res.status === 429 || code === 429 || res.status >= 502
+    const resendable = envelope?.message === BODY_UNAVAILABLE || (idempotent && transient)
+    if (resendable && !last) {
+      await sleep(retryDelay(attempt, res.headers.get("Retry-After")), signal)
+      continue
+    }
+    // A non-JSON server error is a gateway or proxy failure, not an answer from the backend
+    if (!envelope && res.status >= 500) throw new ApiError("network", t("errors.network"), res.status)
+    if (code === 401 && token) unauthorizedHandler?.(token)
+    if (!envelope || code !== 200) {
+      const message = envelope?.message || res.statusText || t("errors.requestFailed")
+      throw apiError(code, message)
+    }
+    return envelope.data
   }
-  // A non-JSON server error is a gateway or proxy failure, not an answer from the backend
-  if (!envelope && res.status >= 500) throw new ApiError("network", t("errors.network"), res.status)
-  const code = envelope?.code ?? res.status
-  if (code === 401 && token) unauthorizedHandler?.(token)
-  if (!envelope || code !== 200) {
-    const message = envelope?.message || res.statusText || t("errors.requestFailed")
-    throw apiError(code, message)
-  }
-  return envelope.data
 }

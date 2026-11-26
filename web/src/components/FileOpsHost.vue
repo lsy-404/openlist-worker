@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n"
 import { computed, nextTick, ref, watch } from "vue"
-import { FluentButton, FluentDialog, FluentField, FluentNotice, FluentProgressBar, FluentSvgIcon } from "@platform-kit/fluent/vue"
+import { FluentButton, FluentDialog, FluentField, FluentNotice, FluentProgressBar, FluentRadio, FluentSvgIcon } from "@platform-kit/fluent/vue"
 import { api } from "@/api"
 import { activeDialog, closeDialog, type DialogRequest } from "@/stores/dialogs"
 import { passwordFor } from "@/stores/passwords"
@@ -22,6 +22,7 @@ const error = ref("")
 const attempted = ref(false)
 const text = ref("")
 const folder = ref("/")
+const choice = ref("")
 const dirs = ref<string[]>([])
 const dirsLoading = ref(false)
 const dirsError = ref("")
@@ -64,6 +65,8 @@ watch(dialog, async (request) => {
   } else if (request?.kind === "folder") {
     folder.value = request.start
     void loadDirs(request.start)
+  } else if (request?.kind === "choice") {
+    choice.value = request.value
   }
 })
 
@@ -92,7 +95,8 @@ async function submit() {
   error.value = ""
   attempted.value = true
   try {
-    await request.run(request.kind === "prompt" ? text.value.trim() : request.kind === "folder" ? folder.value : "")
+    const value = { prompt: text.value.trim(), folder: folder.value, choice: choice.value, confirm: "" }[request.kind]
+    await request.run(value)
     request.settle(true)
     closeDialog()
   } catch (err) {
@@ -177,6 +181,21 @@ const shownConflicts = computed(() => (dialog.value?.kind === "conflict" ? dialo
       <FluentNotice v-if="error" tone="danger" role="alert">{{ error }}</FluentNotice>
     </div>
 
+    <div v-else-if="dialog?.kind === 'choice'" class="body" role="radiogroup" :aria-label="heading">
+      <FluentRadio
+        v-for="option in dialog.options"
+        :key="option.value"
+        v-model="choice"
+        :value="option.value"
+        name="dialog-choice"
+        class="choice"
+      >
+        <span class="choice__label">{{ option.label }}</span>
+        <span class="choice__detail">{{ option.detail }}</span>
+      </FluentRadio>
+      <FluentNotice v-if="error" tone="danger" role="alert">{{ error }}</FluentNotice>
+    </div>
+
     <div v-else-if="dialog?.kind === 'conflict'" class="body">
       <p class="text">{{ t("files.conflict.message", { count: dialog.names.length }) }}</p>
       <ul class="names">
@@ -234,6 +253,19 @@ const shownConflicts = computed(() => (dialog.value?.kind === "conflict" ? dialo
   max-height: 30vh;
   overflow: auto;
   color: var(--fluent-muted);
+  overflow-wrap: anywhere;
+}
+.choice {
+  align-items: flex-start;
+}
+.choice__label {
+  display: block;
+  font-weight: 600;
+}
+.choice__detail {
+  display: block;
+  color: var(--fluent-muted);
+  font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
 .crumbs {

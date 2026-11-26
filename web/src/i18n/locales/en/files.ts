@@ -38,7 +38,20 @@ const messages: typeof zh = {
     defaultName: "Download",
     listFailed: "Could not list {path}: {reason}",
     fetchFailed: "Could not download {path}: {reason}",
-    tooLarge: "This browser cannot save a package larger than 1 GB. Use a Chromium-based browser instead.",
+    tooLarge: "This browser cannot save a package larger than 1 GB. Use server packaging instead.",
+    serverFailed: "Server packaging failed: {reason}",
+    dialog: {
+      title: "Download as ZIP",
+      confirm: "Start",
+      server: {
+        label: "Package on the server",
+        detail: "The server builds the ZIP and it arrives as a normal download in your browser's download list, where you can follow its progress and open it.",
+      },
+      browser: {
+        label: "Package in the browser",
+        detail: "This page downloads each file and builds the ZIP on your device, so you can choose where to save it. Progress shows in the status center; closing the page stops it.",
+      },
+    },
   },
   notices: {
     linkCopied: "Link copied",

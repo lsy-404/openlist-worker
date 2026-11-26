@@ -13,6 +13,7 @@ export type DialogRequest =
   | (Base & { kind: "prompt"; label: string; value: string; selectStem: boolean })
   | (Base & { kind: "confirm"; message: string; detail: string[]; danger: boolean })
   | (Base & { kind: "folder"; start: string; blocked: (path: string) => string | null })
+  | (Base & { kind: "choice"; options: { value: string; label: string; detail: string }[]; value: string })
   | { kind: "conflict"; names: string[]; settle(overwrite: boolean | null): void }
 
 export const activeDialog = shallowRef<DialogRequest | null>(null)
@@ -46,6 +47,10 @@ export function askConfirm(
 
 export function askFolder(options: Distribute<Extract<DialogRequest, { kind: "folder" }>>): Promise<boolean> {
   return new Promise((settle) => show({ ...options, kind: "folder", settle }))
+}
+
+export function askChoice(options: Distribute<Extract<DialogRequest, { kind: "choice" }>>): Promise<boolean> {
+  return new Promise((settle) => show({ ...options, kind: "choice", settle }))
 }
 
 /** Resolves true to overwrite, false to skip the existing files, null to cancel the upload. */

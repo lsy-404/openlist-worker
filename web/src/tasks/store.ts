@@ -30,6 +30,10 @@ export interface Task {
   batch?: number
   /** Set once every byte is on the server and the storage is still writing: its progress (0 to 100), or null when unknown. */
   storing?: number | null
+  /** Message group for the title when it differs from `kind`. */
+  titleKey?: string
+  /** Replaces the size and duration summary of a finished task. */
+  note?: string
   cancel?: () => void
   retry?: () => void
 }
@@ -185,12 +189,14 @@ const PACKAGE_STATE: Record<PackageItem["status"], TaskState> = {
 
 function fromPackage(item: PackageItem): Task {
   const state = PACKAGE_STATE[item.status]
+  const server = item.mode === "server"
   return {
     id: `pk${item.id}`,
     kind: "package",
+    titleKey: server ? "packageServer" : undefined,
     title: item.name,
-    source: state === "running" ? item.current : "",
-    target: "",
+    source: state === "running" && item.current ? item.current : item.dir,
+    target: t(item.destination === "picked" ? "tasks.card.savedPicked" : "tasks.card.savedDownloads"),
     folder: item.dir,
     state,
     loaded: item.loaded,
@@ -199,7 +205,15 @@ function fromPackage(item: PackageItem): Task {
     endedAt: item.endedAt,
     error: item.error,
     interrupted: false,
+    note: server && state === "succeeded" ? t("tasks.card.packageServerNote") : undefined,
     cancel: state === "running" ? () => cancelPackage(item) : undefined,
+    retry:
+      state === "failed" || state === "cancelled"
+        ? () => {
+            packages.items = packages.items.filter((p) => p !== item)
+            void item.restart().catch(() => undefined)
+          }
+        : undefined,
   }
 }
 

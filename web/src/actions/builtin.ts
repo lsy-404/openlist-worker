@@ -1,5 +1,6 @@
 import { t } from "@/i18n"
-import { startPackage } from "@/stores/packages"
+import { askChoice } from "@/stores/dialogs"
+import { preferredPackageMode, startPackage, type PackageMode } from "@/stores/packages"
 import { icons } from "@/utils/icons"
 import { absoluteUrl, splitPath } from "@/utils/path"
 import { pageUrl } from "@/utils/links"
@@ -34,7 +35,18 @@ registerAction({
     if (ctx.kind === "folder") {
       const picked = ctx.surface === "selection"
       const name = (picked ? splitPath(ctx.dir).pop() : ctx.entry.name) || t("files.package.defaultName")
-      startPackage(ctx.dir, picked ? ctx.selection : [ctx.entry], name).catch((err) => ctx.notify(err instanceof Error ? err.message : String(err), "danger"))
+      const entries = picked ? ctx.selection : [ctx.entry]
+      void askChoice({
+        title: t("files.package.dialog.title"),
+        confirmLabel: t("files.package.dialog.confirm"),
+        value: preferredPackageMode(),
+        options: (["server", "browser"] as const).map((mode) => ({
+          value: mode,
+          label: t(`files.package.dialog.${mode}.label`),
+          detail: t(`files.package.dialog.${mode}.detail`),
+        })),
+        run: (mode) => startPackage(ctx.dir, entries, name, mode as PackageMode),
+      })
       return
     }
     const link = document.createElement("a")

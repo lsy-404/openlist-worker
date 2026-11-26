@@ -1,13 +1,18 @@
 import { markRaw, reactive } from "vue"
 import { makeZip } from "client-zip"
 import { api, type FsEntry } from "@/api"
+import { getToken, retryDelay, sleep } from "@/api/http"
 import { t } from "@/i18n"
 import { fetchFile, fetchErrorMessage } from "@/previews/fetch"
-import { passwordFor } from "@/stores/passwords"
+import { passwordFor, passwordsAround } from "@/stores/passwords"
 import { entryDownloadUrl } from "@/utils/links"
 import { joinPath } from "@/utils/path"
 
 export type PackageStatus = "running" | "done" | "failed" | "cancelled"
+/** `server` streams the zip from the server as a regular browser download; `browser` fetches every file and zips it on this page. */
+export type PackageMode = "server" | "browser"
+/** Where the finished zip lands: the file picked in the save dialog, or the browser's download list. */
+export type PackageDestination = "picked" | "downloads"
 
 export interface PackageItem {
   id: number
@@ -20,7 +25,11 @@ export interface PackageItem {
   /** Zip-relative path of the file being fetched. */
   current: string
   status: PackageStatus
+  mode: PackageMode
+  destination: PackageDestination
   error: string
+  /** Starts the same package again as a new task. */
+  restart: () => Promise<void>
   controller: AbortController
   startedAt: number
   endedAt: number
@@ -40,11 +49,13 @@ interface Collected {
 
 type SaveTarget = WritableStream<Uint8Array>
 type SavePicker = (options: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{
+  name: string
   createWritable(): Promise<SaveTarget>
 }>
 
 const LIST_CONCURRENCY = 3
 const FETCH_CONCURRENCY = 4
+const FETCH_ATTEMPTS = 4
 // Bytes of files fetched ahead of the one being written
 const AHEAD_LIMIT = 64 * 1024 ** 2
 // Without the File System Access API the whole archive is held in memory
@@ -118,26 +129,46 @@ function readAhead(item: PackageItem, files: ZipFile[], signal: AbortSignal): (i
   const wait = () => new Promise<void>((resolve) => waiters.push(resolve))
   signal.addEventListener("abort", changed, { once: true })
 
+  // A dropped connection resumes from the bytes already received instead of failing the whole package
   const load = async (index: number, slot: Ahead) => {
-    try {
-      const res = await fetchFile(files[index].url, signal)
-      if (!res.body) throw new Error("empty response")
-      const reader = res.body.getReader()
-      for (;;) {
-        // The file being written still reads with a full buffer, or the later files filling it would stall the zip
-        while (buffered >= AHEAD_LIMIT && !(index === head && !slot.chunks.length)) {
-          await wait()
-          signal.throwIfAborted()
+    let received = 0
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const res = await fetchFile(files[index].url, signal, received)
+        if (!res.body) throw new Error("empty response")
+        // A server that ignores Range sends the whole file again; skip what is already buffered
+        let skip = received > 0 && res.status !== 206 ? received : 0
+        const reader = res.body.getReader()
+        for (;;) {
+          // The file being written still reads with a full buffer, or the later files filling it would stall the zip
+          while (buffered >= AHEAD_LIMIT && !(index === head && !slot.chunks.length)) {
+            await wait()
+            signal.throwIfAborted()
+          }
+          const { done, value } = await reader.read()
+          if (done) break
+          let chunk = value
+          if (skip) {
+            const drop = Math.min(skip, chunk.byteLength)
+            skip -= drop
+            chunk = chunk.subarray(drop)
+            if (!chunk.byteLength) continue
+          }
+          slot.chunks.push(chunk)
+          received += chunk.byteLength
+          buffered += chunk.byteLength
+          item.loaded += chunk.byteLength
+          changed()
         }
-        const { done, value } = await reader.read()
-        if (done) break
-        slot.chunks.push(value)
-        buffered += value.byteLength
-        item.loaded += value.byteLength
-        changed()
+        break
+      } catch (err) {
+        if (!signal.aborted && attempt < FETCH_ATTEMPTS) {
+          await sleep(retryDelay(attempt), signal).catch(() => undefined)
+          if (!signal.aborted) continue
+        }
+        slot.error = signal.aborted ? err : new Error(t("files.package.fetchFailed", { path: files[index].rel, reason: fetchErrorMessage(err) }))
+        break
       }
-    } catch (err) {
-      slot.error = signal.aborted ? err : new Error(t("files.package.fetchFailed", { path: files[index].rel, reason: fetchErrorMessage(err) }))
     }
     slot.done = true
     changed()
@@ -205,38 +236,131 @@ async function run(item: PackageItem, entries: FsEntry[], target: SaveTarget | n
   }
 }
 
+const MODE_KEY = "package.mode"
+
+export function preferredPackageMode(): PackageMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === "browser" ? "browser" : "server"
+  } catch {
+    return "server"
+  }
+}
+
+function rememberMode(mode: PackageMode): void {
+  try {
+    localStorage.setItem(MODE_KEY, mode)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function zipName(baseName: string): string {
+  return `${baseName.replace(/[\\/:*?"<>|]/g, "_")}.zip`
+}
+
+function track(fields: Pick<PackageItem, "name" | "dir" | "mode" | "destination" | "status" | "restart">): PackageItem {
+  const item = reactive<PackageItem>({
+    id: nextId++,
+    size: 0,
+    loaded: 0,
+    current: "",
+    error: "",
+    controller: markRaw(new AbortController()),
+    startedAt: Date.now(),
+    endedAt: 0,
+    ...fields,
+  })
+  packages.items.push(item)
+  return item
+}
+
 /**
- * Packs the entries of `dir` (folders recursively) into one zip. Must run inside the click handler:
- * the save dialog needs the user activation, so nothing may be awaited before it.
+ * Packs the entries of `dir` (folders recursively) into one zip and returns once it has started.
+ * Must run inside the click handler: the save dialog needs the user activation, so nothing may be awaited before it.
  */
-export async function startPackage(dir: string, entries: FsEntry[], baseName: string): Promise<void> {
-  const name = `${baseName.replace(/[\\/:*?"<>|]/g, "_")}.zip`
+export async function startPackage(dir: string, entries: FsEntry[], baseName: string, mode: PackageMode): Promise<void> {
+  rememberMode(mode)
+  const restart = markRaw(() => startPackage(dir, entries, baseName, mode))
+  if (mode === "server") {
+    submitServerPackage(track({ name: zipName(baseName), dir, mode, destination: "downloads", status: "done", restart }), entries, baseName)
+    return
+  }
+  const name = zipName(baseName)
   const picker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker
   let target: SaveTarget | null = null
+  let saved = name
   if (picker) {
     try {
       const handle = await picker.call(window, { suggestedName: name, types: [{ description: "ZIP", accept: { "application/zip": [".zip"] } }] })
+      saved = handle.name
       target = await handle.createWritable()
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return
       throw err
     }
   }
-  const item = reactive<PackageItem>({
-    id: nextId++,
-    name,
-    dir,
-    size: 0,
-    loaded: 0,
-    current: "",
-    status: "running",
-    error: "",
-    controller: markRaw(new AbortController()),
-    startedAt: Date.now(),
-    endedAt: 0,
+  const item = track({ name: saved, dir, mode, destination: target ? "picked" : "downloads", status: "running", restart })
+  void run(item, entries, target)
+}
+
+const FRAME_LIFETIME = 60 * 60 * 1000
+
+/**
+ * Posts the selection to the server from a hidden frame, so the zip arrives as an ordinary download
+ * with the browser's own progress. A download never loads the frame; an error page does, and its message is shown on the task.
+ */
+function submitServerPackage(item: PackageItem, entries: FsEntry[], baseName: string): void {
+  const frame = document.createElement("iframe")
+  frame.name = `package-${item.id}-${Date.now().toString(36)}`
+  frame.hidden = true
+  const form = document.createElement("form")
+  form.method = "POST"
+  form.action = "/api/fs/package"
+  form.target = frame.name
+  form.hidden = true
+  const fields: Record<string, string> = {
+    token: getToken(),
+    dir: item.dir,
+    names: JSON.stringify(entries.map((entry) => entry.name)),
+    name: baseName,
+    passwords: JSON.stringify(passwordsAround(item.dir)),
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    const input = document.createElement("input")
+    input.type = "hidden"
+    input.name = key
+    input.value = value
+    form.appendChild(input)
+  }
+  const remove = () => {
+    frame.remove()
+    form.remove()
+  }
+  frame.addEventListener("load", () => {
+    let text = ""
+    try {
+      text = frame.contentDocument?.body?.textContent?.trim() ?? ""
+    } catch {
+      /* cross-origin error page */
+    }
+    if (text) {
+      let message = text
+      try {
+        message = (JSON.parse(text) as { message?: string }).message || text
+      } catch {
+        /* not JSON */
+      }
+      item.status = "failed"
+      item.error = t("files.package.serverFailed", { reason: message.slice(0, 300) })
+      item.endedAt = Date.now()
+      remove()
+    }
   })
-  packages.items.push(item)
-  await run(item, entries, target)
+  document.body.append(frame, form)
+  form.submit()
+  item.endedAt = Date.now()
+  // The frame owns the request until the download starts; it is dropped once that has surely happened
+  setTimeout(remove, FRAME_LIFETIME)
 }
 
 export function cancelPackage(item: PackageItem): void {
