@@ -1,8 +1,9 @@
 import { Hono } from "hono"
 import type { Context } from "hono"
 import { cors } from "hono/cors"
-import { getDb, getKvStatus } from "../internal/model/db"
+import { getDb } from "../internal/model/db"
 import {
+  getStoreStatus,
   isServerlessRuntime,
   NO_STORAGE_MESSAGE,
 } from "../internal/model/store/backend"
@@ -429,9 +430,19 @@ export function setupRouter(app: Hono) {
       checks.config = { ok: false, error: err?.message || String(err) }
     }
 
+    // 与业务数据同一条驱动解析路径，D1 / MySQL / DO 等非 KV 后端也能如实报告
     let kv: any
     try {
-      kv = await getKvStatus(c.env)
+      const store = await getStoreStatus(c.env)
+      const persistent = store.driver !== "none" && store.driver !== "memory"
+      // 各驱动 health 的字段不统一：KV 用 available，D1/MySQL 用 connected
+      const failing = store.available === false || store.connected === false || !!store.configError
+      kv = {
+        configured: persistent,
+        connected: persistent && !failing,
+        platform: store.platform ?? store.driver,
+        error: store.configError ?? store.error ?? null,
+      }
     } catch (err: any) {
       healthy = false
       kv = {
@@ -462,7 +473,7 @@ export function setupRouter(app: Hono) {
           "No persistence configured — changes are ephemeral"
       }
     }
-    // If KV is configured but failing, that's a real outage.
+    // A configured persistence layer that fails is a real outage.
     if (kv?.configured && !kv?.connected) {
       healthy = false
     }
