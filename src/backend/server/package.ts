@@ -1,5 +1,7 @@
 import type { Context } from "hono"
 import { makeZip, predictLength } from "client-zip"
+import { getTrustedHosts } from "../pkg/http"
+import { safeProxyFetch } from "./raw"
 
 /**
  * 服务器打包下载：POST /api/fs/package（表单提交，浏览器按普通下载处理，进入下载列表）。
@@ -63,7 +65,8 @@ function parseJson<T>(raw: unknown, fallback: T): T {
 
 function contentDisposition(name: string): string {
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_")
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (ch) => "%" + ch.charCodeAt(0).toString(16).toUpperCase())
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
 }
 
 export function createPackageHandler(dispatch: Dispatch) {
@@ -73,7 +76,8 @@ export function createPackageHandler(dispatch: Dispatch) {
     } catch (err) {
       const status = err instanceof PackageError ? err.status : 502
       const message = err instanceof Error ? err.message : String(err)
-      return c.json({ code: status, message, data: null }, status as 400)
+      // 纯文本便于前端从隐藏 iframe 里读出原因（JSON 可能被浏览器的 JSON 查看器改写）
+      return c.text(message || `HTTP ${status}`, status as 400, { "Cache-Control": "no-store" })
     }
   }
 }
@@ -92,11 +96,21 @@ async function handle(c: Context, dispatch: Dispatch): Promise<Response> {
   }
 
   const origin = new URL(c.req.url).origin
-  const auth: Record<string, string> = token ? { Authorization: token } : {}
   const signal = c.req.raw.signal
+  // 内部请求带上原始客户端 IP，限流与流量统计仍按真实用户计
+  const client: Record<string, string> = {}
+  for (const name of ["CF-Connecting-IP", "x-real-ip", "x-forwarded-for"]) {
+    const value = c.req.header(name)
+    if (value) client[name] = value
+  }
+  const auth: Record<string, string> = token ? { ...client, Authorization: token } : client
+  const trustedHosts = getTrustedHosts(undefined, c.env)
 
-  const internal = (path: string, init: RequestInit = {}) =>
-    dispatch(new Request(origin + path, { ...init, headers: { ...auth, ...(init.headers as Record<string, string>) } }), c)
+  const dispatchTo = (path: string, headers: Record<string, string>, init: RequestInit = {}) =>
+    dispatch(new Request(origin + path, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) } }), c)
+  // 列目录与 /api/me 需要 token；下载链接和浏览器一样不带 token，只靠签名或分享密码
+  const internal = (path: string, init: RequestInit = {}) => dispatchTo(path, auth, init)
+  const download = (path: string, init: RequestInit = {}) => dispatchTo(path, client, init)
 
   const list = async (path: string): Promise<ListEntry[]> => {
     for (let attempt = 1; ; attempt++) {
@@ -163,16 +177,19 @@ async function handle(c: Context, dispatch: Dispatch): Promise<Response> {
 
   const fetchOnce = async (file: ZipFile, offset: number): Promise<Response> => {
     const range: Record<string, string> = offset > 0 ? { Range: `bytes=${offset}-` } : {}
-    let res = await internal(file.url, { signal, headers: range })
+    let res = await download(file.url, { signal, headers: range })
     for (let hop = 0; res.status >= 300 && res.status < 400; hop++) {
       const location = res.headers.get("Location")
       if (!location || hop >= MAX_REDIRECTS) break
       const next = new URL(location, origin + file.url)
-      res =
-        next.origin === origin
-          ? await internal(next.pathname + next.search, { signal, headers: range })
-          : await fetch(next, { signal, headers: range, redirect: "follow" })
+      if (next.origin === origin) res = await download(next.pathname + next.search, { signal, headers: range })
+      else {
+        // 存储外链逐跳做 SSRF 校验，防止经重定向读到内网地址后写进压缩包
+        res = await safeProxyFetch(next.toString(), range, trustedHosts)
+        break
+      }
     }
+    if (res.ok && !res.body) return new Response(new Uint8Array(0), { status: 200 })
     if (!res.ok || !res.body) {
       void res.body?.cancel()
       const err = new Error(`cannot download ${file.rel}: HTTP ${res.status}`)
@@ -201,6 +218,8 @@ async function handle(c: Context, dispatch: Dispatch): Promise<Response> {
   const length = sized ? predictLength([...folders, ...files.map((file) => ({ name: file.rel, size: file.size }))]) : undefined
 
   const opened = new Map<number, Promise<Response>>()
+  // client-zip 取消时不会结束正在读取的文件流，这里自己记住并在取消时释放
+  let active: { res: Response; reader?: ReadableStreamDefaultReader<Uint8Array> } | undefined
   const start = (index: number) => {
     if (opened.has(index) || index >= files.length) return
     const res = open(files[index])
@@ -216,6 +235,7 @@ async function handle(c: Context, dispatch: Dispatch): Promise<Response> {
       let skip = count > 0 && res.status !== 206 ? count : 0
       let finished = false
       const reader = res.body!.getReader()
+      active = { res, reader }
       try {
         for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
           let value = chunk.value
@@ -245,7 +265,8 @@ async function handle(c: Context, dispatch: Dispatch): Promise<Response> {
     yield* folders
     for (let i = 0; i < files.length; i++) {
       start(i)
-      let ahead = 0
+      // 当前文件本身已经很大时不再提前打开后面的文件，免得它们的连接空闲到超时
+      let ahead = files[i].size
       for (let j = i + 1; j < Math.min(files.length, i + OPEN_AHEAD); j++) {
         ahead += files[j].size
         if (ahead > AHEAD_BYTES) break
@@ -253,6 +274,7 @@ async function handle(c: Context, dispatch: Dispatch): Promise<Response> {
       }
       const res = await opened.get(i)!
       opened.delete(i)
+      active = { res }
       yield { name: files[i].rel, lastModified: files[i].modified, size: files[i].size, input: body(files[i], res) }
     }
   }
@@ -260,6 +282,9 @@ async function handle(c: Context, dispatch: Dispatch): Promise<Response> {
   const discard = () => {
     for (const res of opened.values()) void res.then((r) => r.body?.cancel()).catch(() => undefined)
     opened.clear()
+    if (active?.reader) void active.reader.cancel().catch(() => undefined)
+    else void active?.res.body?.cancel().catch(() => undefined)
+    active = undefined
   }
   const zip = makeZip(sources()).getReader()
   const stream = new ReadableStream<Uint8Array>({

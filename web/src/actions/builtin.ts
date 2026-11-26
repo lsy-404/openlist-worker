@@ -45,7 +45,7 @@ registerAction({
           label: t(`files.package.dialog.${mode}.label`),
           detail: t(`files.package.dialog.${mode}.detail`),
         })),
-        run: (mode) => startPackage(ctx.dir, entries, name, mode as PackageMode),
+        run: async (mode) => void (await startPackage(ctx.dir, entries, name, mode as PackageMode)),
       })
       return
     }

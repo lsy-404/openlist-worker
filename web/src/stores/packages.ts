@@ -28,8 +28,8 @@ export interface PackageItem {
   mode: PackageMode
   destination: PackageDestination
   error: string
-  /** Starts the same package again as a new task. */
-  restart: () => Promise<void>
+  /** Starts the same package again as a new task; resolves false when the save dialog was dismissed. */
+  restart: () => Promise<boolean>
   controller: AbortController
   startedAt: number
   endedAt: number
@@ -275,15 +275,15 @@ function track(fields: Pick<PackageItem, "name" | "dir" | "mode" | "destination"
 }
 
 /**
- * Packs the entries of `dir` (folders recursively) into one zip and returns once it has started.
+ * Packs the entries of `dir` (folders recursively) into one zip and resolves once it has started, or false when the save dialog was dismissed.
  * Must run inside the click handler: the save dialog needs the user activation, so nothing may be awaited before it.
  */
-export async function startPackage(dir: string, entries: FsEntry[], baseName: string, mode: PackageMode): Promise<void> {
+export async function startPackage(dir: string, entries: FsEntry[], baseName: string, mode: PackageMode): Promise<boolean> {
   rememberMode(mode)
   const restart = markRaw(() => startPackage(dir, entries, baseName, mode))
   if (mode === "server") {
     submitServerPackage(track({ name: zipName(baseName), dir, mode, destination: "downloads", status: "done", restart }), entries, baseName)
-    return
+    return true
   }
   const name = zipName(baseName)
   const picker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker
@@ -295,19 +295,21 @@ export async function startPackage(dir: string, entries: FsEntry[], baseName: st
       saved = handle.name
       target = await handle.createWritable()
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return
+      if (err instanceof DOMException && err.name === "AbortError") return false
       throw err
     }
   }
   const item = track({ name: saved, dir, mode, destination: target ? "picked" : "downloads", status: "running", restart })
   void run(item, entries, target)
+  return true
 }
 
 const FRAME_LIFETIME = 60 * 60 * 1000
 
 /**
  * Posts the selection to the server from a hidden frame, so the zip arrives as an ordinary download
- * with the browser's own progress. A download never loads the frame; an error page does, and its message is shown on the task.
+ * with the browser's own progress. A download leaves the frame on about:blank; anything that replaces it is an error page,
+ * whose text (the server answers errors in plain text) is shown on the task.
  */
 function submitServerPackage(item: PackageItem, entries: FsEntry[], baseName: string): void {
   const frame = document.createElement("iframe")
@@ -337,24 +339,19 @@ function submitServerPackage(item: PackageItem, entries: FsEntry[], baseName: st
     form.remove()
   }
   frame.addEventListener("load", () => {
+    let loaded = true
     let text = ""
     try {
+      loaded = frame.contentWindow?.location.href !== "about:blank"
       text = frame.contentDocument?.body?.textContent?.trim() ?? ""
     } catch {
-      /* cross-origin error page */
+      /* a cross-origin error page is still an error */
     }
-    if (text) {
-      let message = text
-      try {
-        message = (JSON.parse(text) as { message?: string }).message || text
-      } catch {
-        /* not JSON */
-      }
-      item.status = "failed"
-      item.error = t("files.package.serverFailed", { reason: message.slice(0, 300) })
-      item.endedAt = Date.now()
-      remove()
-    }
+    if (!loaded) return
+    item.status = "failed"
+    item.error = t("files.package.serverFailed", { reason: text.slice(0, 300) || t("errors.requestFailed") })
+    item.endedAt = Date.now()
+    remove()
   })
   document.body.append(frame, form)
   form.submit()

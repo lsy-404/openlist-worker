@@ -209,10 +209,13 @@ function fromPackage(item: PackageItem): Task {
     cancel: state === "running" ? () => cancelPackage(item) : undefined,
     retry:
       state === "failed" || state === "cancelled"
-        ? () => {
-            packages.items = packages.items.filter((p) => p !== item)
-            void item.restart().catch(() => undefined)
-          }
+        ? () =>
+            void item
+              .restart()
+              .then((started) => {
+                if (started) packages.items = packages.items.filter((p) => p !== item)
+              })
+              .catch(() => undefined)
         : undefined,
   }
 }
