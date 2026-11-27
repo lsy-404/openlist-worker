@@ -26,6 +26,7 @@ export default {
     cut: "剪切",
     copy: "复制",
     paste: "粘贴",
+    pasteInto: "粘贴到此文件夹",
     more: "更多",
     sort: "排序",
     layout: "布局",

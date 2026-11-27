@@ -8,6 +8,40 @@ import { joinPath } from "@/utils/path"
 
 export const clipboard = shallowReactive({ mode: null as "cut" | "copy" | null, dir: "", entries: [] as FsEntry[], busy: false })
 
+// Kept in localStorage so every browser tab of this site shares one clipboard
+const STORAGE_KEY = "clipboard"
+
+function save(): void {
+  try {
+    if (clipboard.mode) localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode: clipboard.mode, dir: clipboard.dir, entries: clipboard.entries }))
+    else localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function load(raw: string | null): void {
+  let stored: { mode?: "cut" | "copy"; dir?: string; entries?: FsEntry[] } | null = null
+  try {
+    stored = raw ? JSON.parse(raw) : null
+  } catch {
+    stored = null
+  }
+  const valid = (stored?.mode === "cut" || stored?.mode === "copy") && Array.isArray(stored.entries)
+  clipboard.mode = valid ? stored!.mode! : null
+  clipboard.dir = valid ? (stored!.dir ?? "") : ""
+  clipboard.entries = valid ? stored!.entries! : []
+}
+
+try {
+  load(localStorage.getItem(STORAGE_KEY))
+} catch {
+  /* storage unavailable */
+}
+window.addEventListener("storage", (event) => {
+  if (event.key === STORAGE_KEY || event.key === null) load(event.newValue)
+})
+
 export function describeEntries(entries: FsEntry[]): string {
   return entries.length === 1 ? t("files.target.one", { name: entries[0].name }) : t("files.target.many", { count: entries.length })
 }
@@ -16,6 +50,7 @@ export function stash(mode: "cut" | "copy", dir: string, entries: FsEntry[]): vo
   clipboard.mode = mode
   clipboard.dir = dir
   clipboard.entries = entries
+  save()
   notify(t(`explorer.clipboard.${mode}`, { target: describeEntries(entries) }), "info")
 }
 
@@ -55,6 +90,7 @@ export async function pasteInto(dst: string, done: () => void): Promise<void> {
     if (mode === "cut") {
       clipboard.mode = null
       clipboard.entries = []
+      save()
     }
     clearSelection()
     done()

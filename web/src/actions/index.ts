@@ -1,4 +1,5 @@
 import "./builtin"
+import "./clipboard"
 import "./fileops"
 import "./share"
 import "@/tabs/action"

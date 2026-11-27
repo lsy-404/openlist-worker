@@ -28,6 +28,7 @@ const messages: typeof zh = {
     cut: "Cut",
     copy: "Copy",
     paste: "Paste",
+    pasteInto: "Paste into folder",
     more: "More",
     sort: "Sort",
     layout: "Layout",
