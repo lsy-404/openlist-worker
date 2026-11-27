@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
-import { FluentNotice, FluentSegmented } from "@platform-kit/fluent/vue"
+import { FluentButton, FluentNotice, FluentSegmented, FluentSvgIcon } from "@platform-kit/fluent/vue"
 import { ApiError } from "@/api"
 import { adminPost } from "@/admin/api"
 import AdminFormField from "@/admin/components/AdminFormField.vue"
 import AdminPanel from "@/admin/components/AdminPanel.vue"
 import { notify } from "@/stores/toast"
 import { formatDate } from "@/utils/format"
+import { icons } from "@/utils/icons"
 import { emptyJob, isoOf, type SyncJob, type SyncJobForm } from "./types"
 
 const props = defineProps<{ job: SyncJob | null }>()
@@ -17,7 +18,7 @@ const emit = defineEmits<{ saved: [] }>()
 const { t } = useI18n()
 
 const form = reactive<SyncJobForm>(emptyJob())
-const dstText = ref("")
+const dsts = ref<string[]>([""])
 const saving = ref(false)
 const formError = ref<string | null>(null)
 const errors = reactive<Record<string, string | undefined>>({})
@@ -25,7 +26,7 @@ const errors = reactive<Record<string, string | undefined>>({})
 watch(open, (isOpen) => {
   if (!isOpen) return
   Object.assign(form, emptyJob(), props.job ? structuredClone({ ...props.job }) : {})
-  dstText.value = form.dsts.join("\n")
+  dsts.value = form.dsts.length ? [...form.dsts] : [""]
   formError.value = null
   for (const key of Object.keys(errors)) errors[key] = undefined
 })
@@ -47,20 +48,17 @@ function validate(): boolean {
   const src = form.src.trim()
   if (!src) errors.src = t("adminSync.fields.pathRequired")
   else if (!src.startsWith("/") || normalize(src) === "/") errors.src = t("adminSync.fields.pathInvalid")
-  const dsts = dstText.value
-    .split("\n")
-    .map((d) => d.trim())
-    .filter(Boolean)
-  if (dsts.length === 0) errors.dsts = t("adminSync.fields.pathRequired")
-  else if (dsts.some((d) => !d.startsWith("/") || normalize(d) === "/")) errors.dsts = t("adminSync.fields.pathInvalid")
-  else if (src && dsts.some((d) => inside(normalize(d), normalize(src)) || inside(normalize(src), normalize(d))))
+  const targets = dsts.value.map((d) => d.trim()).filter(Boolean)
+  if (targets.length === 0) errors.dsts = t("adminSync.fields.pathRequired")
+  else if (targets.some((d) => !d.startsWith("/") || normalize(d) === "/")) errors.dsts = t("adminSync.fields.pathInvalid")
+  else if (src && targets.some((d) => inside(normalize(d), normalize(src)) || inside(normalize(src), normalize(d))))
     errors.dsts = t("adminSync.fields.overlap")
   if (form.method === "move" && !form.allow_delete) errors.allowDelete = t("adminSync.fields.moveNeedsDelete")
   if (form.schedule_kind === "interval") {
     const n = form.interval_min
     if (!Number.isInteger(n) || n < 1 || n > 525600) errors.interval = t("adminSync.fields.intervalInvalid")
   }
-  form.dsts = dsts
+  form.dsts = targets
   return !Object.values(errors).some(Boolean)
 }
 
@@ -119,8 +117,20 @@ async function save() {
     @submit="save"
   >
     <AdminFormField v-model="form.name" :label="t('adminSync.fields.name')" :error="errors.name" />
-    <AdminFormField v-model="form.src" :label="t('adminSync.fields.src')" :help="t('adminSync.fields.srcHelp')" :error="errors.src" />
-    <AdminFormField v-model="dstText" kind="textarea" rows="3" :label="t('adminSync.fields.dsts')" :help="t('adminSync.fields.dstsHelp')" :error="errors.dsts" />
+    <AdminFormField v-model="form.src" kind="path" :label="t('adminSync.fields.src')" :help="t('adminSync.fields.srcHelp')" :error="errors.src" />
+    <div class="sync-dsts">
+      <div v-for="(_, i) in dsts" :key="i" class="sync-dsts__row">
+        <AdminFormField v-model="dsts[i]" kind="path" :label="t('adminSync.fields.dst', { n: i + 1 })" :error="i === 0 ? errors.dsts : undefined" />
+        <FluentButton v-if="dsts.length > 1" type="button" icon-only :aria-label="t('adminSync.fields.removeDst')" :title="t('adminSync.fields.removeDst')" @click="dsts.splice(i, 1)">
+          <FluentSvgIcon :svg="icons.dismiss" :size="20" />
+        </FluentButton>
+      </div>
+      <p v-if="!errors.dsts" class="sync-dsts__help">{{ t("adminSync.fields.dstsHelp") }}</p>
+      <FluentButton type="button" class="sync-dsts__add" @click="dsts.push('')">
+        <FluentSvgIcon :svg="icons.add" :size="20" />
+        {{ t("adminSync.fields.addDst") }}
+      </FluentButton>
+    </div>
     <AdminFormField
       v-model="form.method"
       kind="select"
@@ -156,6 +166,28 @@ async function save() {
 </template>
 
 <style scoped>
+.sync-dsts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sync-dsts__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.sync-dsts__row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.sync-dsts__help {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--fluent-muted);
+}
+.sync-dsts__add {
+  align-self: flex-start;
+}
 .sync-preview {
   padding: 8px 12px;
   border: 1px solid var(--fluent-border);

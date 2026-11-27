@@ -34,7 +34,7 @@ export const GROUP_ORDER = [1, 7, 8, 4, 3, 2, 10, 12, 14]
 /** Groups whose defaults hold credentials or tokens that a bulk reset must not wipe. */
 export const NO_RESET_GROUPS = new Set([14])
 
-/** Settings the new interface never reads; kept editable under a collapsed section. */
+/** Settings this interface never reads; hidden from the settings page. */
 export const UNUSED_KEYS = new Set([
   "announcement",
   "main_color",

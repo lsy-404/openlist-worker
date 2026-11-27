@@ -9,6 +9,7 @@ import type { FsEntry } from "@/api"
 import type { Group } from "@/browse/arrange"
 import { isCut } from "@/browse/clipboard"
 import { entryTypeLabel } from "@/browse/entryType"
+import { useLongPress } from "@/browse/useLongPress"
 import { prefs, toggleSort, type SortKey } from "@/stores/prefs"
 import { clearSelection, selectAll, selection, toggleSelection } from "@/stores/selection"
 import { formatDate, formatSize } from "@/utils/format"
@@ -117,10 +118,35 @@ function onMenuSelect(id: string) {
   if (ctx && action) void action.run(ctx)
 }
 
+// Zero-size fixed element the menu anchors to when it opens at a pointer position
+const pointAnchor = ref<HTMLElement | null>(null)
+
+function openMenuAt(entry: FsEntry, x: number, y: number) {
+  const anchor = pointAnchor.value
+  if (!anchor) return
+  anchor.style.left = `${x}px`
+  anchor.style.top = `${y}px`
+  void openMenu(entry, anchor)
+}
+
 function onContextMenu(event: MouseEvent, entry: FsEntry) {
-  const row = (event.currentTarget as HTMLElement).closest<HTMLElement>(".entry")
   event.preventDefault()
-  void openMenu(entry, row)
+  if (longPress.isTouchContextMenu(event)) return
+  // Keyboard invocation reports no pointer position
+  if (event.clientX === 0 && event.clientY === 0) {
+    void openMenu(entry, (event.currentTarget as HTMLElement).closest<HTMLElement>(".entry"))
+    return
+  }
+  openMenuAt(entry, event.clientX, event.clientY)
+}
+
+let pressEntry: FsEntry | null = null
+const longPress = useLongPress(({ x, y }) => {
+  if (pressEntry) openMenuAt(pressEntry, x, y)
+})
+function onEntryPointerdown(event: PointerEvent, entry: FsEntry) {
+  pressEntry = entry
+  longPress.onPointerdown(event)
 }
 
 const { t } = useI18n()
@@ -182,6 +208,11 @@ function ariaSort(key: SortKey) {
         class="entry"
         :class="{ 'entry--selected': selection.names.has(entry.name), 'entry--cut': isCut(path, entry.name) }"
         @contextmenu="onContextMenu($event, entry)"
+        @pointerdown="onEntryPointerdown($event, entry)"
+        @pointermove="longPress.onPointermove"
+        @pointerup="longPress.onPointerup"
+        @pointercancel="longPress.onPointercancel"
+        @click.capture="longPress.onClickCapture"
       >
         <span
           v-if="selectable"
@@ -224,6 +255,7 @@ function ariaSort(key: SortKey) {
       <FluentButton @click="showMore">{{ t("browse.entryList.showMore", { count: remaining }) }}</FluentButton>
     </div>
 
+    <Teleport to="body"><span ref="pointAnchor" class="point-anchor" aria-hidden="true" /></Teleport>
     <FluentMenu
       v-model:open="menu.open"
       :label="t('browse.entryList.moreActions')"
@@ -350,6 +382,19 @@ function ariaSort(key: SortKey) {
 }
 .entry:hover {
   background: var(--fluent-control-hover);
+}
+@media (pointer: coarse) {
+  .entry {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+.point-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }
 .entry__link {
   display: contents;
@@ -507,13 +552,17 @@ function ariaSort(key: SortKey) {
   inset-inline-end: 4px;
   opacity: 0;
   transition:
-    opacity var(--fluent-faster) var(--fluent-ease),
+    opacity var(--fluent-faster) var(--fluent-ease-accelerate),
     background var(--fluent-fast) var(--fluent-ease),
     border-color var(--fluent-fast) var(--fluent-ease);
 }
 [data-view="grid"] .entry:hover .entry__more,
 [data-view="grid"] .entry__more:focus-visible {
   opacity: 1;
+  transition:
+    opacity var(--fluent-fast) var(--fluent-ease),
+    background var(--fluent-fast) var(--fluent-ease),
+    border-color var(--fluent-fast) var(--fluent-ease);
 }
 @media (hover: none) {
   [data-view="grid"] .entry__more {
@@ -529,12 +578,13 @@ function ariaSort(key: SortKey) {
   top: 6px;
   bottom: auto;
   opacity: 0;
-  transition: opacity var(--fluent-faster) var(--fluent-ease);
+  transition: opacity var(--fluent-faster) var(--fluent-ease-accelerate);
 }
 [data-view="grid"] .entry:hover .entry__check,
 [data-view="grid"] .entry__check:focus-within,
 [data-view="grid"].entries--selecting .entry__check {
   opacity: 1;
+  transition: opacity var(--fluent-fast) var(--fluent-ease);
 }
 @media (hover: none) {
   [data-view="grid"] .entry__check {

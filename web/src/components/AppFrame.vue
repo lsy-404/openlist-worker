@@ -2,9 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useI18n } from "vue-i18n"
 import { useRoute } from "vue-router"
-import AppFooter from "@/components/AppFooter.vue"
 import AppHeader from "@/components/AppHeader.vue"
 import TabStrip from "@/tabs/TabStrip.vue"
+import { siteTitle } from "@/stores/session"
 import { setScroller } from "@/tabs/scroll"
 import { state as tabState } from "@/tabs/store"
 
@@ -14,6 +14,7 @@ const { t } = useI18n()
 const route = useRoute()
 const open = ref(false)
 const content = ref<HTMLElement | null>(null)
+const year = new Date().getFullYear()
 const showTabs = computed(() => route.path !== "/@login" && tabState.tabs.length > 0)
 
 watch(() => route.fullPath, () => (open.value = false))
@@ -51,9 +52,11 @@ onBeforeUnmount(() => {
         <div id="frame-toolbar" class="frame__toolbar"><slot name="toolbar" /></div>
         <div ref="content" class="frame__content">
           <slot />
-          <AppFooter />
         </div>
-        <div id="frame-status" class="frame__status" />
+        <div class="frame__status">
+          <div id="frame-status" class="frame__status-main" />
+          <span class="frame__copyright">© {{ year }} {{ siteTitle }}</span>
+        </div>
       </div>
     </div>
   </div>
@@ -108,12 +111,30 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--fluent-border);
 }
 .frame__status {
+  display: flex;
   flex: none;
+  align-items: flex-end;
+  min-height: 28px;
   background: var(--fluent-surface);
   border-top: 1px solid var(--fluent-border);
 }
-.frame__toolbar:empty,
-.frame__status:empty {
+.frame__status-main {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+.frame__copyright {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 6px 16px;
+  overflow: hidden;
+  color: var(--fluent-muted);
+  font-size: 0.85rem;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.frame__toolbar:empty {
   display: none;
 }
 .frame__content {

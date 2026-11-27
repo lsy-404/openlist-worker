@@ -29,10 +29,6 @@ const messages: typeof zh = {
     media: "Media library, metadata scraping and Strm generation.",
     other: "API token and the temporary folders of each cloud drive.",
   },
-  legacy: {
-    title: "Legacy / unused by this interface",
-    description: "These settings come from the original frontend. This interface does not read them, but the backend keeps them and they stay editable.",
-  },
   reset: {
     action: "Reset to defaults",
     title: "Reset to defaults",

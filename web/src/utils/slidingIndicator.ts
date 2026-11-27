@@ -14,6 +14,7 @@ export function useSlidingIndicator(root: Ref<HTMLElement | null>, bar: Ref<HTML
     if (!host || !el) return
     const target = host.querySelector<HTMLElement>(selector)
     if (!target) {
+      el.style.transitionTimingFunction = "var(--fluent-ease-accelerate)"
       el.style.opacity = "0"
       placed = false
       return
@@ -28,6 +29,7 @@ export function useSlidingIndicator(root: Ref<HTMLElement | null>, bar: Ref<HTML
     }
     const snap = !sliding
     if (snap) el.style.transitionProperty = placed ? "none" : "opacity"
+    el.style.transitionTimingFunction = ""
     el.style.transform = `translateY(${y}px)`
     el.style.opacity = "1"
     if (snap) {

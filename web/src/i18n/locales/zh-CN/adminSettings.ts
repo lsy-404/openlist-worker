@@ -27,10 +27,6 @@ export default {
     media: "媒体库、元数据刮削和 Strm 生成。",
     other: "接口令牌与各网盘的临时目录。",
   },
-  legacy: {
-    title: "旧版 / 本界面未使用",
-    description: "这些设置来自原有前端，当前界面不会读取，但后端仍保留并可编辑。",
-  },
   reset: {
     action: "恢复默认值",
     title: "恢复默认值",

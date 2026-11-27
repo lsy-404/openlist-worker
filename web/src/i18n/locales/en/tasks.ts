@@ -24,7 +24,7 @@ const messages: typeof zh = {
     thisDevice: "This device",
     savedPicked: "This device (the location chosen in the save dialog)",
     savedDownloads: "Browser downloads",
-    packageServerNote: "Follow the progress and open the file in your browser's download list",
+    packageServerNote: "Download progress is in the browser's download list",
     working: "Working…",
     storing: "Sent to the server, writing to the storage",
     storingPercent: "Writing to storage {percent}%",

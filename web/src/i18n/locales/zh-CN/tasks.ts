@@ -22,7 +22,7 @@ export default {
     thisDevice: "本机",
     savedPicked: "本机（保存对话框中选择的位置）",
     savedDownloads: "浏览器下载列表",
-    packageServerNote: "进度和文件在浏览器的下载列表中",
+    packageServerNote: "下载进度见浏览器的下载列表",
     working: "处理中…",
     storing: "已传到服务器，正在写入存储",
     storingPercent: "写入存储 {percent}%",

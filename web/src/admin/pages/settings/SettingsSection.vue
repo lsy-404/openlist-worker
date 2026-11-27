@@ -9,7 +9,7 @@ import { askConfirm } from "@/stores/dialogs"
 import { notify } from "@/stores/toast"
 import { humanize, isSecretKey, NO_RESET_GROUPS, type Setting } from "./types"
 
-const props = defineProps<{ items: Setting[]; group: number | null; description?: string }>()
+const props = defineProps<{ items: Setting[]; group: number; description?: string }>()
 const emit = defineEmits<{ saved: [] }>()
 
 const { t, te } = useI18n()
@@ -28,18 +28,21 @@ function resetDrafts() {
 watch(() => props.items, resetDrafts, { immediate: true })
 
 const dirtyItems = computed(() => props.items.filter((item) => !isReadonly(item) && drafts[item.key] !== (item.value ?? "")))
-const canReset = computed(() => props.group !== null && !NO_RESET_GROUPS.has(props.group))
+const canReset = computed(() => !NO_RESET_GROUPS.has(props.group))
 
 function label(item: Setting): string {
   const path = `adminSettings.keys.${item.key}`
   return te(path) ? t(path) : humanize(item.key)
 }
 
+const PATH_KEYS = new Set(["sso_default_dir"])
+
 function kindOf(item: Setting) {
   if (item.type === "bool") return "switch"
   if (item.type === "number") return "number"
   if (item.type === "select") return "select"
   if (item.type === "text") return "textarea"
+  if (PATH_KEYS.has(item.key)) return "path"
   return isSecretKey(item.key) ? "password" : "text"
 }
 
@@ -85,7 +88,7 @@ async function resetToDefaults() {
     confirmLabel: t("adminSettings.reset.confirm"),
     danger: true,
     async run() {
-      await adminPost("/setting/default", undefined, { group: props.group ?? undefined })
+      await adminPost("/setting/default", undefined, { group: props.group })
     },
   })
   if (!attempted) return

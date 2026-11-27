@@ -119,7 +119,7 @@ const actionsFor = (row: Meta) => [
       :error="formError"
       @submit="save"
     >
-      <AdminFormField v-model="form.path" :label="t('adminMeta.fields.path')" :help="t('adminMeta.fields.pathHelp')" :error="pathError" />
+      <AdminFormField v-model="form.path" kind="path" :label="t('adminMeta.fields.path')" :help="t('adminMeta.fields.pathHelp')" :error="pathError" />
       <AdminFormField v-model="form.password" kind="password" :label="t('adminMeta.fields.password')" :help="t('adminMeta.fields.passwordHelp')" />
       <AdminFormField v-model="form.p_sub" kind="switch" :label="t('adminMeta.fields.applyToSub')" />
       <AdminFormField v-model="form.write" kind="switch" :label="t('adminMeta.fields.write')" />

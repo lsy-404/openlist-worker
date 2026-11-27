@@ -45,8 +45,6 @@ const allSections = computed<SettingsSectionDef[]>(() => {
   return [...list, { id: `g${group}`, group, labelKey: GROUP_LABELS[group] ?? "unknown", items: [] }]
 })
 
-const unused = computed(() => rows.value.filter(isUnused))
-
 const selected = ref<string | null>(null)
 const current = computed(() => allSections.value.find((s) => s.id === selected.value)?.id ?? allSections.value[0]?.id)
 
@@ -99,13 +97,6 @@ const sectionDescription = (s: SettingsSectionDef) => (s.labelKey === "unknown" 
           </template>
         </SettingsSection>
       </div>
-
-      <details v-if="unused.length" class="settings__legacy">
-        <summary>{{ t("adminSettings.legacy.title") }}</summary>
-        <div class="settings__card">
-          <SettingsSection :items="unused" :group="null" :description="t('adminSettings.legacy.description')" @saved="reload" />
-        </div>
-      </details>
     </template>
   </AdminPage>
 </template>
@@ -140,12 +131,5 @@ const sectionDescription = (s: SettingsSectionDef) => (s.labelKey === "unknown" 
 }
 .settings__card {
   margin-top: 16px;
-}
-.settings__legacy {
-  margin-top: 32px;
-}
-.settings__legacy summary {
-  cursor: pointer;
-  color: var(--fluent-muted);
 }
 </style>

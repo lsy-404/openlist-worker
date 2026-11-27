@@ -214,7 +214,7 @@ const actionsFor = (row: User) => [
       <AdminFormField v-model="form.disabled" kind="switch" :label="t('adminUser.fields.disabled')" :disabled="role === ROLE_ADMIN" />
 
       <h3 class="section">{{ t("adminUser.sections.access") }}</h3>
-      <AdminFormField v-model="form.base_path" :label="t('adminUser.fields.basePath')" :help="t('adminUser.fields.basePathHelp')" />
+      <AdminFormField v-model="form.base_path" kind="path" :label="t('adminUser.fields.basePath')" :help="t('adminUser.fields.basePathHelp')" />
       <AdminFormField v-model="form.sso_id" :label="t('adminUser.fields.ssoId')" :help="t('adminUser.fields.ssoIdHelp')" />
 
       <h3 class="section">{{ t("adminUser.sections.groups") }}</h3>
