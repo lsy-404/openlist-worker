@@ -1,5 +1,7 @@
 // =============================================================================
-// OpenList-TSWorker · Cloudflare Workers 配置
+// OpenList-TSWorker · Cloudflare Workers 配置模板
+// 使用前复制为 wrangler.jsonc（不入库，wrangler 默认读取它）再按需修改：
+//   cp wrangler.example.jsonc wrangler.jsonc
 // 文档：https://developers.cloudflare.com/workers/wrangler/configuration/
 //
 // Secret（JWT_SECRET / ADMIN_PASS / ALLOW_URLS / MYSQL_URLS / EO_KV_URLS / CF_* 等）请在

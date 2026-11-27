@@ -99,6 +99,7 @@ OpenList-Worker आधिकारिक [OpenListTeam/OpenList](https://github.
 pnpm install
 
 # 2. आवश्यकतानुसार wrangler.jsonc में बाइंडिंग और चर कॉन्फ़िगर करें（JWT_SECRET के लिए .dev.vars.example देखें）
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. विकास सर्वर शुरू करें（आधिकारिक फ्रंटएंड को स्वचालित रूप से प्राप्त करता है और Worker चलाता है）
 pnpm run dev:unified

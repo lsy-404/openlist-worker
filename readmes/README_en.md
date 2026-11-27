@@ -100,6 +100,7 @@ In addition to the real storages above, virtual/functional drivers such as `Loca
 pnpm install
 
 # 2. Configure bindings and variables in wrangler.jsonc as needed (see .dev.vars.example for JWT_SECRET)
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. Start the dev server (auto-fetches the official frontend and runs the Worker)
 pnpm run dev:unified

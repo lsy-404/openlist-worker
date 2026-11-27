@@ -99,6 +99,7 @@ Zusätzlich zu den oben genannten echten Speichern werden auch virtuelle/funktio
 pnpm install
 
 # 2. Bindungen und Variablen in wrangler.jsonc nach Bedarf konfigurieren (JWT_SECRET siehe .dev.vars.example)
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. Entwicklungsserver starten (holt automatisch das offizielle Frontend und führt den Worker aus)
 pnpm run dev:unified

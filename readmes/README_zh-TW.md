@@ -99,6 +99,7 @@ OpenList-Worker 是官方 [OpenListTeam/OpenList](https://github.com/OpenListTea
 pnpm install
 
 # 2. 按需設定 wrangler.jsonc 中的綁定與變數（JWT_SECRET 見 .dev.vars.example）
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. 啟動開發伺服器（自動拉取官方前端並運行 Worker）
 pnpm run dev:unified

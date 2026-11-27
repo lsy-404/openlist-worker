@@ -99,6 +99,7 @@ OpenList-Worker هو المنفذ الرسمي TypeScript + Serverless لمشر�
 pnpm install
 
 # 2. إعداد الارتباطات والمتغيرات في wrangler.jsonc حسب الحاجة (JWT_SECRET انظر .dev.vars.example)
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. تشغيل خادم التطوير (يجلب الواجهة الأمامية الرسمية تلقائيًا ويشغّل Worker)
 pnpm run dev:unified

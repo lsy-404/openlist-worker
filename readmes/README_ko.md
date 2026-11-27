@@ -99,6 +99,7 @@ OpenList-Worker는 공식 [OpenListTeam/OpenList](https://github.com/OpenListTea
 pnpm install
 
 # 2. 필요에 따라 wrangler.jsonc의 바인딩과 변수 설정（JWT_SECRET은 .dev.vars.example 참고）
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. 개발 서버 시작（공식 프런트엔드를 자동으로 가져와 Worker 실행）
 pnpm run dev:unified

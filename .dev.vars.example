@@ -18,7 +18,7 @@
 
 # ── 必填 ────────────────────────────────────────────────────────────────────
 
-# JWT 签名密钥，同时用作可选的字段加密密钥（DB_CIPHER 非 none 时，见 wrangler.jsonc）
+# JWT 签名密钥，同时用作可选的字段加密密钥（DB_CIPHER 非 none 时，见 wrangler.example.jsonc）
 # 与定时任务鉴权。要求 >=16 字符；推荐用 `openssl rand -hex 32` 生成。
 JWT_SECRET=
 
@@ -58,7 +58,7 @@ SEED_SOURCE_ALLOWED_HOSTS=
 #   A 必然落空（只能退化到 B，而 B 对 npmmirror 不可用）。
 # 支持 $version 占位符，替换为本构建的前端版本号（构建期写入，解析失败回退 latest）。
 # 注意：Cloudflare 默认「资源优先」，/ 与 /index.html 会被静态层直接返回而绕过
-# Worker，注入不会生效；本仓库 wrangler.jsonc 已用 assets.run_worker_first 放行
+# Worker，注入不会生效；本仓库 wrangler.example.jsonc 已用 assets.run_worker_first 放行
 # 这两个 HTML 入口（带 hash 的 JS/CSS 仍由静态层直出，不经 Worker）。
 #
 # ⚠️ 资源由浏览器直接加载，CDN 必须对 .js/.css/字体返回 Access-Control-Allow-Origin
@@ -79,7 +79,7 @@ SEED_SOURCE_ALLOWED_HOSTS=
 ASSET_URLS=
 
 # MySQL 连接串（DB_DRIVER=mysql 时必填），如 mysql://user:pass@host:3306/db
-# 也可改用 wrangler.jsonc 中注释的 MYSQL_HOST / MYSQL_PORT / MYSQL_USER / MYSQL_PASS / MYSQL_NAME 分项。
+# 也可改用 wrangler.example.jsonc 中注释的 MYSQL_HOST / MYSQL_PORT / MYSQL_USER / MYSQL_PASS / MYSQL_NAME 分项。
 MYSQL_URLS=
 
 # EdgeOne Node 云函数专用：KV 代理地址（DB_DRIVER=kv 且运行在 EdgeOne Node 云函数时必填）。

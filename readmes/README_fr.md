@@ -99,6 +99,7 @@ En plus des stockages réels ci-dessus, des pilotes virtuels/fonctionnels tels q
 pnpm install
 
 # 2. Configurer les liaisons et variables dans wrangler.jsonc selon les besoins (JWT_SECRET voir .dev.vars.example)
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. Démarrer le serveur de développement (récupère automatiquement le frontend officiel et exécute le Worker)
 pnpm run dev:unified

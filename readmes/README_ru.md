@@ -99,6 +99,7 @@ OpenList-Worker — это официальный порт проекта [OpenL
 pnpm install
 
 # 2. При необходимости настроить привязки и переменные в wrangler.jsonc (JWT_SECRET см. .dev.vars.example)
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. Запустить сервер разработки (автоматически получает официальный фронтенд и запускает Worker)
 pnpm run dev:unified

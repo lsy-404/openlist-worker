@@ -1,4 +1,4 @@
-// deploy.js / wrangler.jsonc 相关约束的回归测试
+// deploy.js / wrangler.example.jsonc 相关约束的回归测试
 //
 // 【历史】本文件原先测试 deploy.js 中解析 `wrangler kv namespace list` 表格
 // 与 `kv namespace create` 输出的逻辑。该逻辑已废弃（见 deploy.js 末尾的注释块
@@ -17,7 +17,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, "..")
 
 const deploySrc = readFileSync(path.join(ROOT, "scripts/deploy.js"), "utf8")
-const configSrc = readFileSync(path.join(ROOT, "wrangler.jsonc"), "utf8")
+const configSrc = readFileSync(path.join(ROOT, "wrangler.example.jsonc"), "utf8")
 
 // 剥掉注释：文档说明与废弃实现里都会出现这些关键字，必须先排除。
 function stripComments(src) {
@@ -45,15 +45,15 @@ assert.ok(
 )
 console.log("✅ deploy.js 会执行 wrangler deploy")
 
-// ── 3. wrangler.jsonc 声明了 KV 绑定 ────────────────────────────────
+// ── 3. wrangler.example.jsonc 声明了 KV 绑定 ────────────────────────────────
 // 只匹配行首未被注释的声明，避免命中说明文字里的示例。
 // 兼容单行（"kv_namespaces": [{ ... }]）与多行两种写法。
 const m = configSrc.match(/^\s*"kv_namespaces"\s*:\s*\[([\s\S]*?)\]/m)
-assert.ok(m, 'wrangler.jsonc 应声明 "kv_namespaces"')
+assert.ok(m, 'wrangler.example.jsonc 应声明 "kv_namespaces"')
 const kvEntry = m[1].match(/\{([^}]*)\}/)
 assert.ok(kvEntry, '"kv_namespaces" 应包含至少一个绑定对象')
 assert.match(kvEntry[1], /"binding"\s*:\s*"KV"/, 'KV 绑定的 binding 应为 "KV"')
-console.log("✅ wrangler.jsonc 声明了 KV 绑定")
+console.log("✅ wrangler.example.jsonc 声明了 KV 绑定")
 
 // ── 4. 该绑定必须省略 id（不能写 "id": ""，否则 wrangler 校验失败）──
 assert.ok(

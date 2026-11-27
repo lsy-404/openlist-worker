@@ -2,7 +2,8 @@
 /**
  * OpenList 一键部署脚本（Cloudflare Workers）
  *
- * wrangler.jsonc 只声明了 KV 一个绑定，且【省略了 id 字段】（不能写 "id": ""，
+ * wrangler.jsonc 不入库，缺少时从 wrangler.example.jsonc 复制一份。
+ * 模板只声明了 KV 一个绑定，且【省略了 id 字段】（不能写 "id": ""，
  * wrangler 校验会报错）—— 由 wrangler 的自动预配（automatic provisioning）
  * 负责创建与绑定：
  *   首次部署：创建 "项目名-绑定名"（即 openlist-tsworkers-kv）并绑定；
@@ -29,6 +30,7 @@
  *   node scripts/deploy.js --help        帮助
  */
 import { execSync } from "node:child_process"
+import { copyFileSync, existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
 
@@ -68,6 +70,11 @@ function run(cmd, opts = {}) {
 }
 
 function main() {
+  const config = path.join(ROOT, "wrangler.jsonc")
+  if (!existsSync(config)) {
+    copyFileSync(path.join(ROOT, "wrangler.example.jsonc"), config)
+    console.log("[配置] 已从 wrangler.example.jsonc 生成 wrangler.jsonc")
+  }
   console.log(
     `[KV] wrangler.jsonc 已声明 KV 绑定（省略 id 字段），由 wrangler 自动创建/复用。`,
   )

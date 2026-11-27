@@ -99,6 +99,7 @@ Además de los almacenamientos reales anteriores, también se proporcionan contr
 pnpm install
 
 # 2. Configurar los enlaces y variables en wrangler.jsonc según sea necesario (JWT_SECRET ver .dev.vars.example)
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. Iniciar el servidor de desarrollo (obtiene automáticamente el frontend oficial y ejecuta el Worker)
 pnpm run dev:unified

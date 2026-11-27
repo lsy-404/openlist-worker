@@ -99,6 +99,7 @@ Oltre agli storage reali sopra indicati, sono forniti anche driver virtuali/funz
 pnpm install
 
 # 2. Configura binding e variabili in wrangler.jsonc secondo necessità (JWT_SECRET vedi .dev.vars.example)
+cp wrangler.example.jsonc wrangler.jsonc
 
 # 3. Avvia il server di sviluppo (ottiene automaticamente il frontend ufficiale ed esegue il Worker)
 pnpm run dev:unified
