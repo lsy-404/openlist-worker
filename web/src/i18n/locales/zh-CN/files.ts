@@ -79,6 +79,7 @@ export default {
     },
   },
   picker: {
+    address: "路径",
     label: "目标位置",
     root: "根目录",
     parent: "上一级",

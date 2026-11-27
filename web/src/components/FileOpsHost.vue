@@ -6,7 +6,7 @@ import { api } from "@/api"
 import { activeDialog, closeDialog, type DialogRequest } from "@/stores/dialogs"
 import { passwordFor } from "@/stores/passwords"
 import { icons } from "@/utils/icons"
-import { joinPath, parentPath, splitPath } from "@/utils/path"
+import { joinPath, normalizePath, parentPath, splitPath } from "@/utils/path"
 
 type Operation = Extract<DialogRequest, { run: unknown }>
 
@@ -22,6 +22,7 @@ const error = ref("")
 const attempted = ref(false)
 const text = ref("")
 const folder = ref("/")
+const address = ref("/")
 const choice = ref("")
 const dirs = ref<string[]>([])
 const dirsLoading = ref(false)
@@ -64,6 +65,7 @@ watch(dialog, async (request) => {
     }, 50)
   } else if (request?.kind === "folder") {
     folder.value = request.start
+    address.value = request.start
     void loadDirs(request.start)
   } else if (request?.kind === "choice") {
     choice.value = request.value
@@ -75,12 +77,24 @@ function enter(path: string) {
   void loadDirs(path)
 }
 
+watch(folder, (path) => (address.value = path))
+
+const typedFolder = () => normalizePath(address.value.trim())
+
+function go() {
+  const path = typedFolder()
+  if (path !== folder.value) enter(path)
+  else address.value = path
+}
+
 const crumbs = computed(() => {
   const parts = splitPath(folder.value)
   return [{ name: t("files.picker.root"), path: "/" }, ...parts.map((name, i) => ({ name, path: "/" + parts.slice(0, i + 1).join("/") }))]
 })
 
-const blocked = computed(() => (dialog.value?.kind === "folder" ? dialog.value.blocked(folder.value) : null))
+// The typed path is the destination even before Enter lists it
+const target = computed(() => typedFolder())
+const blocked = computed(() => (dialog.value?.kind === "folder" ? dialog.value.blocked(target.value) : null))
 const canSubmit = computed(() => {
   if (busy.value) return false
   if (dialog.value?.kind === "prompt") return !!text.value.trim()
@@ -95,7 +109,7 @@ async function submit() {
   error.value = ""
   attempted.value = true
   try {
-    const value = { prompt: text.value.trim(), folder: folder.value, choice: choice.value, confirm: "" }[request.kind]
+    const value = { prompt: text.value.trim(), folder: target.value, choice: choice.value, confirm: "" }[request.kind]
     await request.run(value)
     request.settle(true)
     closeDialog()
@@ -145,6 +159,10 @@ const shownConflicts = computed(() => (dialog.value?.kind === "conflict" ? dialo
     </div>
 
     <div v-else-if="dialog?.kind === 'folder'" class="body">
+      <form class="address" @submit.prevent="go">
+        <FluentField v-model="address" :label="t('files.picker.address')" autocomplete="off" spellcheck="false" />
+        <button type="submit" hidden />
+      </form>
       <nav class="crumbs" :aria-label="t('files.picker.label')">
         <template v-for="(crumb, i) in crumbs" :key="crumb.path">
           <FluentSvgIcon v-if="i" :svg="icons.chevronRight" :size="12" />
@@ -177,7 +195,7 @@ const shownConflicts = computed(() => (dialog.value?.kind === "conflict" ? dialo
         <p v-if="!dirsLoading && !dirs.length && !dirsError" class="hint">{{ t("files.picker.empty") }}</p>
         <FluentNotice v-if="dirsError" tone="danger" role="alert">{{ dirsError }}</FluentNotice>
       </div>
-      <p class="hint" aria-live="polite">{{ blocked ?? t("files.picker.target", { folder }) }}</p>
+      <p class="hint" aria-live="polite">{{ blocked ?? t("files.picker.target", { folder: target }) }}</p>
       <FluentNotice v-if="error" tone="danger" role="alert">{{ error }}</FluentNotice>
     </div>
 
@@ -257,6 +275,13 @@ const shownConflicts = computed(() => (dialog.value?.kind === "conflict" ? dialo
 }
 .choice {
   align-items: flex-start;
+}
+.choice :deep(.fluent-radio__input) {
+  flex: none;
+}
+.choice :deep(.fluent-radio__label) {
+  flex: 1;
+  min-width: 0;
 }
 .choice__label {
   display: block;

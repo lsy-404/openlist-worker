@@ -81,6 +81,7 @@ const messages: typeof zh = {
     },
   },
   picker: {
+    address: "Path",
     label: "Destination",
     root: "Root",
     parent: "Up one level",
