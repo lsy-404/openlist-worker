@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "./timing"
+
 /**
  * ChaCha20-Poly1305（RFC 8439）纯 JS 实现。
  *
@@ -243,12 +245,4 @@ export function chacha20Poly1305Open(
     )
   }
   return chacha20Xor(key, nonce, ciphertext, 1)
-}
-
-/** 定长比较（不早退） */
-export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i]
-  return diff === 0
 }

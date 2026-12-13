@@ -16,6 +16,7 @@ import { Hono } from "hono"
 import { getDb } from "../internal/model/db"
 import { twoStepHash } from "../pkg/password"
 import { md5 as md5Hex } from "../pkg/crypto"
+import { timingSafeEqual } from "../pkg/timing"
 import { encodeDownloadPath } from "../pkg/path"
 import { getSignPolicy, signDownloadPath } from "../pkg/sign"
 import { isAdmin } from "../pkg/permission"
@@ -991,14 +992,6 @@ async function userFromDb(env: any, id?: number, name?: string) {
   return user ? withScopes(user, db.groups) : user
 }
 
-/** 常量时间比较，避免按前缀命中后通过比较耗时泄露密钥内容 */
-const safeEqualStr = (a: string, b: string) => {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  return diff === 0
-}
-
 /**
  * 按明文应用密钥查找记录（对齐 Go 的 LookUpAppKeyUser）。
  * 先用 prefix 把范围缩到同前缀的少数几条，再解密做常量时间比对；
@@ -1011,7 +1004,7 @@ async function findAppKeyByPlain(env: any, plain: string, db: MediaDb) {
   const ctx = { env }
   for (const row of db.app_keys.filter((k) => k.prefix === prefix)) {
     const stored = await mediaHelpers.appKeyPlainOf(ctx, row)
-    if (stored && safeEqualStr(stored, key)) return row
+    if (stored && timingSafeEqual(stored, key)) return row
   }
   return null
 }

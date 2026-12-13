@@ -1,5 +1,6 @@
 import { Context } from "hono"
 import { getDb } from "../internal/model/db"
+import { timingSafeEqual } from "./timing"
 
 /**
  * Common utilities for OpenList backend services.
@@ -86,12 +87,5 @@ export async function isStaticApiToken(c: Context): Promise<boolean> {
   const db = await getDb(c.env)
   const tokenSetting = db.settings.find((s: any) => s.key === "token")
   if (!tokenSetting || !tokenSetting.value) return false
-  const tokenBytes = new TextEncoder().encode(token)
-  const expectedBytes = new TextEncoder().encode(String(tokenSetting.value))
-  if (tokenBytes.length !== expectedBytes.length) return false
-  let match = 0
-  for (let i = 0; i < tokenBytes.length; i++) {
-    match |= tokenBytes[i] ^ expectedBytes[i]
-  }
-  return match === 0
+  return timingSafeEqual(token, String(tokenSetting.value))
 }

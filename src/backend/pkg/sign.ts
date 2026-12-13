@@ -1,6 +1,7 @@
 import { getDb } from "../internal/model/db"
 import { getJwtSecret } from "../server/middlewares"
 import { hmacSha256 } from "./crypto"
+import { timingSafeEqual } from "./timing"
 import { getEnableSign } from "../internal/driver/storageopts"
 
 /**
@@ -20,17 +21,6 @@ import { getEnableSign } from "../internal/driver/storageopts"
  * 与 Go 的差异（有意保留，不影响判签结果）：Go 用 `base64url(hmac) + ":" +
  * expire`，这里用 `expire + "." + hex(hmac)`，两种实现的签名不互通。
  */
-
-/** 恒定时间比较（十六进制字符串），避免 HMAC 验签被时序侧信道攻击（M-1） */
-function constantTimeEqualHex(a: string, b: string): boolean {
-  if (typeof a !== "string" || typeof b !== "string") return false
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  }
-  return diff === 0
-}
 
 export interface SignPolicy {
   enabled: boolean
@@ -261,5 +251,5 @@ export async function verifyDownloadSign(
     ? `${scope}:${virtualPath}:${expires}`
     : `${virtualPath}:${expires}`
   const expect = await hmacSha256(payload, secret)
-  return constantTimeEqualHex(expect, hmac)
+  return timingSafeEqual(expect, hmac)
 }

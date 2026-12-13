@@ -9,6 +9,7 @@
  * 提供，详见文件末尾的 DB_CIPHER 说明。
  */
 import { chacha20Poly1305Open, chacha20Poly1305Seal } from "./chacha20"
+import { timingSafeEqual } from "./timing"
 import { desCbcDecrypt, desCbcEncrypt } from "./legacy-ciphers"
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -566,14 +567,6 @@ function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
   out.set(a, 0)
   out.set(b, a.length)
   return out
-}
-
-/** 定长（时间无关）比较：用于校验 HMAC，避免比较短路泄露信息。 */
-function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i]
-  return diff === 0
 }
 
 function utf8Bytes(text: string): Uint8Array {

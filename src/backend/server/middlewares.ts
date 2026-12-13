@@ -2,6 +2,7 @@ import { sharedOrOwn } from "../pkg/inflight"
 import { Context } from "hono"
 import { verify } from "hono/jwt"
 import { checkAdminAuth, isStaticApiToken } from "../pkg/utils"
+import { timingSafeEqual } from "../pkg/timing"
 import {
   getDb,
   readPersistedSecret,
@@ -290,13 +291,6 @@ export async function adminAuthMiddleware(
     )
   }
   await next()
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  return diff === 0
 }
 
 /**
